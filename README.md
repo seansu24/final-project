@@ -1,64 +1,46 @@
 # Twitter Clone
 [![CI](https://github.com/seansu24/final-project/actions/workflows/ci.yml/badge.svg)](https://github.com/seansu24/final-project/actions/workflows/ci.yml)
 
-A database-backed Twitter-clone web application built on the flask-on-docker
-(Instagram tech stack) architecture: **Flask + PostgreSQL + Docker**, with a
-development stack and a production stack built from the same application code.
-It runs against a normalized PostgreSQL database of ~31 million tweets, with
-full-text search ranked by relevance (RUM index) and spelling suggestions
-(`pg_trgm`).
+A small social-media website, like a stripped-down Twitter. You can make an
+account, log in, post short messages, read everyone's messages newest-first,
+and search through them. It's built with Python (Flask) and a PostgreSQL
+database, and the whole thing runs in Docker, so you can start it with a single
+command.
 
-## Features
+Under the hood it runs against a real dataset of about **31 million tweets**,
+which is what makes the search and speed interesting to work with.
 
-| Route | Description |
+## Pages
+
+| Page | What it does |
 | --- | --- |
-| `/` | Home feed: the 20 most recent messages, newest first, each with its author and timestamp; paginated (previous/next). |
-| `/login` / `/logout` | Session-based login and logout. Passwords are hashed (werkzeug), never stored in plaintext. |
-| `/create_account` | Register a new account; enforces a unique username and matching password confirmation. |
-| `/create_message` | Post a message (login required); it appears at the top of the home feed. |
-| `/search` | Full-text search over messages using a **RUM** index, ranked by relevance with matched terms highlighted, and paginated. Misspellings get a "did you mean…?" suggestion via `pg_trgm` trigram similarity. |
+| `/` | Home feed: the most recent messages, newest first, each showing who posted, when, and the text. |
+| `/login` | Log in with your username and password (the password box is hidden as you type). |
+| `/logout` | Log out and clear your session. |
+| `/create_account` | Make a new account (unique username, and you confirm the password twice). |
+| `/create_message` | Post a message (you must be logged in); it appears at the top of the feed. |
+| `/search` | Search messages, ranked by relevance with your terms highlighted, and get a "did you mean…?" suggestion if you misspell something. |
 
-All database access uses parameterized queries (no string interpolation), so
-the routes are not vulnerable to SQL injection.
+Menu links change based on whether you're logged in — e.g. "Log in" and "Create
+account" show only when logged out, "Post" and "Log out" only when logged in.
 
-## Architecture
+## How it's built
 
-```
-browser → nginx (prod only) → gunicorn / Flask → PostgreSQL
-```
+- **Flask** (Python) handles the web pages and talks to the database.
+- **PostgreSQL** stores the users and messages. Fast search and sorting come from
+  database indexes (including a full-text search index).
+- **Docker** packages everything — the web app, the database, and (in production)
+  an Nginx web server — so it all starts together.
 
-- `services/web` — the Flask application.
-- `services/pg_normalized_batch` — PostgreSQL (PostGIS base) with the schema in `schema.sql`, loaded automatically on first initialization.
-- `services/nginx` — reverse proxy, used in the production stack.
-- **Development** (`docker-compose.yaml`): Flask's dev server with the source bind-mounted for live reload, on port `1146`.
-- **Production** (`docker-compose.prod.yaml`): Gunicorn behind an Nginx reverse proxy, on port `1146`.
+There are two ways to run it: a **development** setup for working on the code,
+and a **production** setup that serves the site through Nginx the way a real
+deployment would. Both run on port `1146`.
 
-## Database
+## Running it
 
-The app reuses a normalized Twitter dataset (~31M tweets) stored on disk and
-bind-mounted into the `db` container, so bringing the containers down never
-deletes the data. Key tables:
+You need Docker (with Compose) and a free port `1146`.
 
-- `users`, `tweets` — the bulk dataset (both well over 1M rows).
-- `credentials` — application logins (`id_users`, unique `username`, `password_hash`).
-
-Indexes (all defined in `services/pg_normalized_batch/schema.sql`):
-
-- btree on `tweets(created_at)` — fast home feed.
-- btree on `tweets(id_users)` — fast author joins.
-- RUM index on `to_tsvector('english', text)` — relevance-ranked full-text search.
-- GIN trigram index on the `search_words` materialized view — spelling suggestions.
-
-## Prerequisites
-
-- Docker with Compose v2
-- A free port `1146`
-- For the full dataset: the bind-mounted data directory at `~/bigdata/pg_normalized_batch`. (On a machine without it, the database initializes empty from `schema.sql` and the app still runs — just with no tweets.)
-
-## Environment files
-
-These hold configuration and are not committed. Create `.env.dev` (and
-`.env.prod` for the production stack):
+**1. Create the settings file** (it's not included in the repo):
 
 ```bash
 cat > .env.dev <<'EOF'
@@ -70,45 +52,27 @@ SQL_PORT=5432
 DATABASE=postgres
 APP_FOLDER=/usr/src/app
 EOF
-
-cat > .env.prod <<'EOF'
-FLASK_APP=project/__init__.py
-FLASK_DEBUG=0
-DATABASE_URL=postgresql://postgres:pass@db:5432/postgres
-SQL_HOST=db
-SQL_PORT=5432
-DATABASE=postgres
-APP_FOLDER=/home/app/web
-EOF
 ```
 
-## Run (development)
+**2. Start everything:**
 
 ```bash
 docker compose up -d --build
 ```
 
-Then open <http://localhost:1146>.
+**3. Open the site:** <http://localhost:1146>
 
-## Run (production)
-
-Stop the dev stack first (both use port `1146`):
+To stop it:
 
 ```bash
 docker compose down
-docker compose -f docker-compose.prod.yaml up -d --build
 ```
 
-The site is again at <http://localhost:1146>, served through Nginx and Gunicorn.
+## Project layout
 
-## Tests and CI
-
-`tests.sh` lints the app with `flake8` and curls every route, failing on any
-HTTP error:
-
-```bash
-./tests.sh
-```
-
-`.github/workflows/ci.yml` runs on every push: it builds the containers, brings
-the stack up, waits for the site to respond, and runs `tests.sh`.
+- `services/web` — the Flask application (pages and logic).
+- `services/pg_normalized_batch` — the PostgreSQL database and its schema.
+- `services/nginx` — the web server used in the production setup.
+- `tests.sh` — a quick script that checks every page loads without errors.
+- `.github/workflows/ci.yml` — automatically builds and tests the project on
+  every push (that's the green badge at the top).
