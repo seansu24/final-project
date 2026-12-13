@@ -94,7 +94,7 @@ def create_account():
                 error = "Username already exists."
             else:
                 new_id = db.session.execute(
-                    text("SELECT COALESCE(MAX(id_users), 0) + 1 FROM users")
+                    text("SELECT nextval('app_users_id')")
                 ).scalar()
                 db.session.execute(
                     text(
@@ -132,7 +132,7 @@ def create_message():
     if request.method == "POST":
         body = request.form.get("text", "")
         new_id = db.session.execute(
-            text("SELECT COALESCE(MAX(id_tweets), 0) + 1 FROM tweets")
+            text("SELECT nextval('app_tweets_id')")
         ).scalar()
         db.session.execute(
             text(
