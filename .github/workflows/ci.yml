@@ -30,7 +30,7 @@ jobs:
 
       - name: wait for the web service
         run: |
-          for i in $(seq 1 40); do
+          for i in $(seq 1 200); do
             if curl -fsS http://localhost:1146/ >/dev/null 2>&1; then
               echo "web is up"; exit 0
             fi
