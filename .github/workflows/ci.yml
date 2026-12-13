@@ -2,15 +2,26 @@ name: CI
 
 on:
   push:
+    branches: ["main"]
   pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-test:
+  dev-stack:
+    name: Development stack builds and serves
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+    timeout-minutes: 20
 
-      - name: create .env.dev
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Write .env.dev
         run: |
           cat > .env.dev <<'EOF'
           FLASK_APP=project/__init__.py
@@ -22,29 +33,67 @@ jobs:
           APP_FOLDER=/usr/src/app
           EOF
 
-      - name: build the containers
+      - name: Ensure the media directory exists
+        run: mkdir -p services/web/project/media
+
+      - name: Build the development images
         run: docker compose build
 
-      - name: bring the containers up
+      - name: Start the stack
         run: docker compose up -d
 
-      - name: wait for the web service
+      - name: Wait for the web service to answer
         run: |
-          for i in $(seq 1 200); do
+          for attempt in $(seq 1 90); do
             if curl -fsS http://localhost:1146/ >/dev/null 2>&1; then
-              echo "web is up"; exit 0
+              echo "Web service responded after ${attempt} attempt(s)."
+              exit 0
             fi
-            echo "waiting ($i)"; sleep 3
+            sleep 2
           done
-          echo "web never came up"; docker compose logs; exit 1
+          echo "::error::Web service did not respond on port 1146."
+          docker compose logs --no-color
+          exit 1
 
-      - name: run tests
-        run: ./tests.sh
+      - name: Home route responds
+        run: curl -fsS http://localhost:1146/ | grep -qi 'tweet\|search'
 
-      - name: dump logs on failure
+      - name: Auth and search routes respond
+        run: |
+          curl -fsS http://localhost:1146/login            >/dev/null
+          curl -fsS http://localhost:1146/create_account   >/dev/null
+          curl -fsS http://localhost:1146/search           >/dev/null
+          curl -fsS 'http://localhost:1146/search?q=test'  >/dev/null
+
+      - name: Print container logs on failure
         if: failure()
-        run: docker compose logs
+        run: docker compose logs --no-color
 
-      - name: tear down
+      - name: Tear down
         if: always()
         run: docker compose down -v
+
+  prod-image:
+    name: Production image builds and passes lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Write the production env file
+        run: |
+          cat > .env.prod <<'EOF'
+          FLASK_APP=project/__init__.py
+          FLASK_DEBUG=0
+          DATABASE_URL=postgresql://postgres:pass@db:5432/postgres
+          SQL_HOST=db
+          SQL_PORT=5432
+          DATABASE=postgres
+          APP_FOLDER=/home/app/web
+          EOF
+
+      - name: Build the production images
+        # Dockerfile.prod runs flake8 in its builder stage, so this fails on a lint error.
+        run: docker compose -f docker-compose.prod.yaml build
