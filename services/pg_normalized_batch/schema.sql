@@ -132,11 +132,19 @@ CREATE MATERIALIZED VIEW tweet_tags_cooccurrence AS (
 );
 
 -- Final project additions
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS search_words AS (
+    SELECT word FROM ts_stat('SELECT to_tsvector(''english'', text) FROM public.tweets LIMIT 500000')
+    WHERE ndoc >= 5 AND word ~ '^[a-z]{3,}$';
+    );
+
 CREATE TABLE IF NOT EXISTS credentials (
     id_users      BIGINT PRIMARY KEY REFERENCES users(id_users),
     username      TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS search_words_trgm ON search_words USING gin (word gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS tweets_created_at ON tweets (created_at DESC);
 CREATE INDEX IF NOT EXISTS tweets_id_users  ON tweets (id_users);
 CREATE INDEX IF NOT EXISTS tweets_rum ON tweets USING rum (to_tsvector('english', text) rum_tsvector_ops);
