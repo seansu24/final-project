@@ -135,7 +135,7 @@ CREATE MATERIALIZED VIEW tweet_tags_cooccurrence AS (
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS search_words AS (
     SELECT word FROM ts_stat('SELECT to_tsvector(''english'', text) FROM public.tweets LIMIT 500000')
-    WHERE ndoc >= 5 AND word ~ '^[a-z]{3,}$';
+    WHERE ndoc >= 5 AND word ~ '^[a-z]{3,}$'
     );
 
 CREATE TABLE IF NOT EXISTS credentials (
