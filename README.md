@@ -1,31 +1,70 @@
-# flask-on-docker
+# Twitter Clone
+[![CI](https://github.com/seansu24/final-project/actions/workflows/ci.yml/badge.svg)](https://github.com/seansu24/final-project/actions/workflows/ci.yml)
 
-[![CI](https://github.com/seansu24/flask-on-docker/actions/workflows/ci.yml/badge.svg)](https://github.com/seansu24/flask-on-docker/actions/workflows/ci.yml)
+A database-backed Twitter-clone web application built on the flask-on-docker
+(Instagram tech stack) architecture: **Flask + PostgreSQL + Docker**, with a
+development stack and a production stack built from the same application code.
+It runs against a normalized PostgreSQL database of ~31 million tweets, with
+full-text search ranked by relevance (RUM index) and spelling suggestions
+(`pg_trgm`).
 
-## Overview
+## Features
 
-A Flask web service running entirely in Docker, with a development stack and a production stack built from the same application code. The app returns JSON at its index route, serves static files, and lets you upload an image at `/upload` and view it back at `/media/<filename>`, with user records stored in PostgreSQL. In development, Compose runs the Flask development server with the source bind-mounted from the host, so code edits apply without a rebuild. In production, Compose swaps in a multi-stage image that lints with `flake8` and runs the app as a non-root user under Gunicorn, behind an Nginx reverse proxy that serves static and uploaded files directly.
+| Route | Description |
+| --- | --- |
+| `/` | Home feed: the 20 most recent messages, newest first, each with its author and timestamp; paginated (previous/next). |
+| `/login` / `/logout` | Session-based login and logout. Passwords are hashed (werkzeug), never stored in plaintext. |
+| `/create_account` | Register a new account; enforces a unique username and matching password confirmation. |
+| `/create_message` | Post a message (login required); it appears at the top of the home feed. |
+| `/search` | Full-text search over messages using a **RUM** index, ranked by relevance with matched terms highlighted, and paginated. Misspellings get a "did you mean…?" suggestion via `pg_trgm` trigram similarity. |
 
-![Uploading an image and viewing it back at /media](docs/demo.gif)
+All database access uses parameterized queries (no string interpolation), so
+the routes are not vulnerable to SQL injection.
 
-## Build Instructions
+## Architecture
 
-You need Docker with Compose v2 and a free port `1146`.
-
-**1. Clone the repo**
-
-```bash
-git clone https://github.com/seansu24/flask-on-docker.git
-cd flask-on-docker
+```
+browser → nginx (prod only) → gunicorn / Flask → PostgreSQL
 ```
 
-**2. Create the environment files** — these hold the configuration and are not in version control, so you have to create them. Paste this block to write all three at once:
+- `services/web` — the Flask application.
+- `services/pg_normalized_batch` — PostgreSQL (PostGIS base) with the schema in `schema.sql`, loaded automatically on first initialization.
+- `services/nginx` — reverse proxy, used in the production stack.
+- **Development** (`docker-compose.yaml`): Flask's dev server with the source bind-mounted for live reload, on port `1146`.
+- **Production** (`docker-compose.prod.yaml`): Gunicorn behind an Nginx reverse proxy, on port `1146`.
+
+## Database
+
+The app reuses a normalized Twitter dataset (~31M tweets) stored on disk and
+bind-mounted into the `db` container, so bringing the containers down never
+deletes the data. Key tables:
+
+- `users`, `tweets` — the bulk dataset (both well over 1M rows).
+- `credentials` — application logins (`id_users`, unique `username`, `password_hash`).
+
+Indexes (all defined in `services/pg_normalized_batch/schema.sql`):
+
+- btree on `tweets(created_at)` — fast home feed.
+- btree on `tweets(id_users)` — fast author joins.
+- RUM index on `to_tsvector('english', text)` — relevance-ranked full-text search.
+- GIN trigram index on the `search_words` materialized view — spelling suggestions.
+
+## Prerequisites
+
+- Docker with Compose v2
+- A free port `1146`
+- For the full dataset: the bind-mounted data directory at `~/bigdata/pg_normalized_batch`. (On a machine without it, the database initializes empty from `schema.sql` and the app still runs — just with no tweets.)
+
+## Environment files
+
+These hold configuration and are not committed. Create `.env.dev` (and
+`.env.prod` for the production stack):
 
 ```bash
 cat > .env.dev <<'EOF'
 FLASK_APP=project/__init__.py
 FLASK_DEBUG=1
-DATABASE_URL=postgresql://hello_flask:hello_flask@db:5432/hello_flask_dev
+DATABASE_URL=postgresql://postgres:pass@db:5432/postgres
 SQL_HOST=db
 SQL_PORT=5432
 DATABASE=postgres
@@ -35,77 +74,41 @@ EOF
 cat > .env.prod <<'EOF'
 FLASK_APP=project/__init__.py
 FLASK_DEBUG=0
-DATABASE_URL=postgresql://hello_flask:hello_flask@db:5432/hello_flask_prod
+DATABASE_URL=postgresql://postgres:pass@db:5432/postgres
 SQL_HOST=db
 SQL_PORT=5432
 DATABASE=postgres
 APP_FOLDER=/home/app/web
 EOF
-
-cat > .env.prod.db <<'EOF'
-POSTGRES_USER=hello_flask
-POSTGRES_PASSWORD=hello_flask
-POSTGRES_DB=hello_flask_prod
-EOF
 ```
 
-`.env.dev` alone is enough for the development stack; the other two are only needed for production. `APP_FOLDER` differs between them because the production image installs the app under a non-root user's home directory.
-
-These are throwaway defaults for the local Postgres container, and the same credentials already appear in `docker-compose.yaml`. The `.env` files stay out of version control so that a real deployment can supply real credentials without them ever reaching Git.
-
-**3. Create the uploads folder** — Git does not track empty directories, so it is missing after a clone:
-
-```bash
-mkdir -p services/web/project/media
-```
-
-**4. Build and start**
+## Run (development)
 
 ```bash
 docker compose up -d --build
 ```
 
-This builds the app image, starts Postgres, and creates the database tables.
+Then open <http://localhost:1146>.
 
-**5. Use it**
+## Run (production)
 
-| URL | What it does |
-| --- | --- |
-| <http://localhost:1146/> | Returns `{"hello": "world"}` |
-| <http://localhost:1146/static/hello.txt> | Serves a static file |
-| <http://localhost:1146/upload> | Upload form — pick an image and submit |
-| `http://localhost:1146/media/<filename>` | Shows the image you uploaded |
-
-**6. Shut down**
+Stop the dev stack first (both use port `1146`):
 
 ```bash
-docker compose down -v
-```
-
-### Useful commands
-
-```bash
-docker compose logs -f web    # follow application logs
-docker compose exec web sh    # shell into the app container
-docker compose ps             # list running containers
-```
-
-### Production stack
-
-Stop the development stack first, since both use port `1146`:
-
-```bash
-docker compose down -v
+docker compose down
 docker compose -f docker-compose.prod.yaml up -d --build
-docker compose -f docker-compose.prod.yaml exec web python manage.py create_db
 ```
 
-This uses the `.env.prod` and `.env.prod.db` files from step 2. The site is again at <http://localhost:1146>, this time served through Nginx and Gunicorn. The table creation is a separate command here because `entrypoint.prod.sh` deliberately leaves it out — a container restart should never drop a production table.
+The site is again at <http://localhost:1146>, served through Nginx and Gunicorn.
 
-## Continuous Integration
+## Tests and CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request to `main`. It builds the development stack, waits for the site to respond, uploads a test image, and fetches it back from `/media` to confirm the upload flow works. It also builds the production image, which runs `flake8`. The badge above is green only when all of that passes.
+`tests.sh` lints the app with `flake8` and curls every route, failing on any
+HTTP error:
 
-## Credits
+```bash
+./tests.sh
+```
 
-Based on *Dockerizing Flask with Postgres, Gunicorn, and Nginx* by Michael Herman on [testdriven.io](https://testdriven.io/blog/dockerizing-flask-with-postgres-gunicorn-and-nginx/).
+`.github/workflows/ci.yml` runs on every push: it builds the containers, brings
+the stack up, waits for the site to respond, and runs `tests.sh`.
