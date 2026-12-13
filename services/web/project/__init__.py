@@ -177,6 +177,16 @@ def search():
             ),
             {"q": q, "offset": (page - 1) * PAGE_SIZE},
         ).fetchall()
+    suggestion = None
+    if q and not tweets:
+        row = db.session.execute(
+            text("SELECT word FROM search_words WHERE word % :q "
+                 "ORDER BY similarity(word, :q) DESC LIMIT 1"),
+            {"q": q},
+        ).fetchone()
+        if row:
+            suggestion = row[0]
     return render_template(
-        "search.html", tweets=tweets, q=q, page=page, session=session
+        "search.html", tweets=tweets, q=q, page=page,
+        suggestion=suggestion, session=session
     )

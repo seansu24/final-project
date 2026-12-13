@@ -26,6 +26,7 @@
     {% endif %}
   {% else %}
     <p>No results for "{{ q }}".</p>
+    {% if suggestion %}<p>Did you mean <a href="{{ url_for('search', q=suggestion) }}">{{ suggestion }}</a>?</p>{% endif %}
   {% endif %}
 {% endif %}
 {% endblock %}
