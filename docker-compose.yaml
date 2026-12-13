@@ -1,12 +1,7 @@
-version: '3.8'
-
 services:
   web:
     build: ./services/web
     command: python manage.py run -h 0.0.0.0
-    # Called a bind mount bc lefthand starts with .
-    # Connects whatever is on the left to the right
-    # left is on your computer and right is whats on the container
     volumes:
       - ./services/web/:/usr/src/app/
     ports:
@@ -15,19 +10,20 @@ services:
       - ./.env.dev
     depends_on:
       - db
-  db:
-    image: postgres:13
-    # named value, does not begin with .
-    # "does not exist" on lambda server
-    # only exists in speacil remote palce with no direct access
-    # This is outside the container because we dont want the data
-    # disappear after shutting down the container
-    volumes:
-      - postgres_data:/var/lib/postgresql/data/
-    environment:
-      - POSTGRES_USER=hello_flask
-      - POSTGRES_PASSWORD=hello_flask
-      - POSTGRES_DB=hello_flask_dev
 
-volumes:
-  postgres_data:
+  # Reuses the already-loaded pg_normalized_batch database from the
+  # twitter_postgres_indexes assignment via the bind mount below.
+  # Kept the service name "db" so the web app's DATABASE_URL / depends_on
+  # resolve without changes. Data lives in ~/bigdata, so schema.sql does
+  # NOT re-run on startup (the data dir is non-empty) -- that is intended.
+  db:
+    build: ./services/pg_normalized_batch
+    volumes:
+      - ./:/tmp/db
+      - $HOME/bigdata/pg_normalized_batch:/var/lib/postgresql
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=pass
+      - PGUSER=postgres
+    ports:
+      - 2146:5432
