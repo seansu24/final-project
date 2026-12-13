@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Tweets</h1>
+
+{% if session.get("username") %}
+  <p>Logged in as {{ session["username"] }} — <a href="{{ url_for('create_message') }}">Post a tweet</a></p>
+{% else %}
+  <p><a href="{{ url_for('login') }}">Log in</a> to post a tweet.</p>
+{% endif %}
+
+<ul>
+  {% for tweet in tweets %}
+    <li>
+      <strong>{{ tweet.screen_name }}</strong>
+      <em>{{ tweet.created_at }}</em>
+      <p>{{ tweet.text }}</p>
+    </li>
+  {% else %}
+    <li>No tweets yet.</li>
+  {% endfor %}
+</ul>
+
+{% if page > 1 %}
+  <a href="{{ url_for('index', page=page - 1) }}">Previous</a>
+{% endif %}
+{% if tweets|length == 20 %}
+  <a href="{{ url_for('index', page=page + 1) }}">Next</a>
+{% endif %}
+{% endblock %}
