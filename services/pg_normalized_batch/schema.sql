@@ -131,4 +131,13 @@ CREATE MATERIALIZED VIEW tweet_tags_cooccurrence AS (
     ORDER BY total DESC
 );
 
+-- Final project additions
+CREATE TABLE IF NOT EXISTS credentials (
+    id_users      BIGINT PRIMARY KEY REFERENCES users(id_users),
+    username      TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tweets_created_at ON tweets (created_at DESC);
+CREATE INDEX IF NOT EXISTS tweets_id_users  ON tweets (id_users);
+
 COMMIT;
