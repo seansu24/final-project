@@ -171,8 +171,7 @@ def search():
                 JOIN users u ON u.id_users = t.id_users
                 WHERE to_tsvector('english', t.text)
                       @@ plainto_tsquery('english', :q)
-                ORDER BY ts_rank(to_tsvector('english', t.text),
-                                 plainto_tsquery('english', :q)) DESC
+                ORDER BY to_tsvector('english', t.text) <=> plainto_tsquery('english', :q)
                 LIMIT 20 OFFSET :offset
                 """
             ),

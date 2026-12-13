@@ -139,5 +139,6 @@ CREATE TABLE IF NOT EXISTS credentials (
 );
 CREATE INDEX IF NOT EXISTS tweets_created_at ON tweets (created_at DESC);
 CREATE INDEX IF NOT EXISTS tweets_id_users  ON tweets (id_users);
+CREATE INDEX IF NOT EXISTS tweets_rum ON tweets USING rum (to_tsvector('english', text) rum_tsvector_ops);
 
 COMMIT;
