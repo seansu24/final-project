@@ -149,7 +149,7 @@ CREATE TABLE IF NOT EXISTS credentials (
 CREATE INDEX IF NOT EXISTS search_words_trgm ON search_words USING gin (word gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS tweets_created_at ON tweets (created_at DESC);
 CREATE INDEX IF NOT EXISTS tweets_id_users  ON tweets (id_users);
-CREATE INDEX IF NOT EXISTS tweets_rum ON tweets USING rum (to_tsvector('english', text) rum_tsvector_ops);
+CREATE INDEX IF NOT EXISTS tweets_rum ON tweets USING rum (to_tsvector('english', text) rum_tsvector_ops, id_user);
 
 CREATE SEQUENCE IF NOT EXISTS app_users_id  AS bigint START 2000000000000000000;
 CREATE SEQUENCE IF NOT EXISTS app_tweets_id AS bigint START 2000000000000000000;
